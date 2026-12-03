@@ -617,6 +617,24 @@ html[data-theme=light] .dm.note{background:rgba(170,90,255,.14);border-color:rgb
 body.dr .t{grid-template-columns:62px minmax(0,1fr) 104px 138px 108px}
 body.dr .t>span:nth-child(5){display:none}
 .t .ti{min-width:0}
+
+.mbox.wide{width:min(640px,100%);max-height:92vh;overflow:auto}
+.tbl.ag .tr{grid-template-columns:1.1fr 1.4fr .9fr 1.2fr 70px 44px}
+.tbl.rules.tm .tr{grid-template-columns:1.2fr 1.6fr 110px}
+.tbl.rules .tr.th{cursor:default;background:none}
+.edl{cursor:pointer}.edl:hover b{text-decoration:underline}
+.mem{display:flex;flex-wrap:wrap;gap:5px}
+.tchip{font-size:12px;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+.mlist{display:flex;flex-direction:column;gap:2px;max-height:170px;overflow:auto;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.14)}
+.mrow{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer}
+.mrow:hover{background:rgba(255,255,255,.07)}
+.mrow small{color:var(--mute)}
+.mbox textarea.in{min-height:84px}
+.mbox .in:disabled{opacity:.6}
+@media(max-width:760px){.tbl.ag .tr{grid-template-columns:1fr 70px 40px}.tbl.ag .tr>span:nth-child(4){display:none}.tbl.rules.tm .tr{grid-template-columns:1fr 70px}.tbl.rules.tm .tr>span:nth-child(2){display:none}}
+html[data-theme=light] .tchip{background:rgba(110,80,220,.1);border-color:rgba(110,80,220,.2)}
+html[data-theme=light] .mlist{border-color:rgba(110,80,220,.2)}
+html[data-theme=light] .mrow:hover{background:rgba(110,80,220,.07)}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('yaTheme')||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 </head>
@@ -848,12 +866,13 @@ function detail(t){
         <div class="sepl"></div><button class="q" id="cust"><b>Custom time</b></button>
         <div class="c" id="cbox" hidden><input type="datetime-local" id="when" min="${nowIso()}"><button class="btn pri sm" id="wok">Schedule for chosen date</button></div></div>
     </div></div>
-   <div class="side2 glass p-${t.prio}"><h3>Details</h3>
+   <div class="side2 glass p-${t.prio}"><h3>Details</h3><button class="btn sm" id="editT" style="align-self:flex-start">Edit whole ticket</button>
     <div class="f"><label>Status</label><select data-f="status">${opt(STATUS,t.status)}</select></div>
     <div class="f"><label>Priority</label><select data-f="prio">${opt(PRIO,t.prio)}</select></div>
     <div class="f"><label>Assignee</label><select data-f="who"><option value="">Unassigned</option>${opt([...TEAM,...(t.who&&!TEAM.includes(t.who)?[t.who]:[])],t.who)}</select></div>
+    <div class="f"><label>Team</label><select data-f="team"><option value="">No team</option>${TEAMS.map(tm=>`<option value="${tm.id}" ${t.team===tm.id?'selected':''}>${esc(tm.name)}</option>`).join('')}</select></div>
     <div class="f"><label>Request type</label><select data-f="type">${opt(TYPES,t.type)}</select></div>
-    <div class="f"><label>Requester</label><div class="ro">${esc(t.from)}</div></div>
+    <div class="f"><label>Requester</label><div class="ro">${esc(t.from)}${t.email?`<br><span class="mut">${esc(t.email)}</span>`:''}</div></div>
     <div class="f"><label>Received</label><div class="ro">${fd(t.recv)}</div></div>
     <div class="f"><label>Due</label><div class="ro">${fd(t.due)}</div></div>
     <div class="demo">Prototype tool<button class="btn" id="sim">Simulate requester reply</button><div style="margin-top:6px">Shows how the requester's answer attaches to the same ticket.</div></div>
@@ -918,7 +937,8 @@ function bindDetail(t){
   function drawPend(){$('#pend').innerHTML=pend.map((a,i)=>`<span class="att">📎 ${esc(a)}<button data-rm="${i}">×</button></span>`).join('');
     document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{pend.splice(+b.dataset.rm,1);drawPend()})}
   drawPend();
-  document.querySelectorAll('[data-f]').forEach(s=>s.onchange=()=>{draft=ed.innerHTML;t[s.dataset.f]=s.value;toast('Ticket updated');render()});
+  document.querySelectorAll('[data-f]').forEach(s=>s.onchange=()=>{draft=ed.innerHTML;t[s.dataset.f]=s.dataset.f==='team'?(+s.value||null):s.value;toast('Ticket updated');render()});
+  const eb=$('#editT');if(eb)eb.onclick=()=>editModal(t);
   $('#back').onclick=()=>go(hv(view));
   const compose=(isNote)=>{const text=ed.textContent.trim();if(!text&&!pend.length){toast('Write something first');return null}
     if(!isNote&&ed.querySelector('.mention')){toast('Mentions are for internal notes. Remove them or use “Save as internal note”.');return null}
@@ -961,36 +981,51 @@ $('#user').onchange=()=>{if(open!==null){draft='';pend=[];sel=null;go(hv(view))}
 
 /* ===== agents, assignment rules, settings ===== */
 const AGENTS=[{name:'Ayi',email:'ayi@youappi.example',profile:'Administrator',active:true,primary:true},{name:'Mayra',email:'mayra@youappi.example',profile:'Agent',active:true},{name:'Priscila',email:'priscila@youappi.example',profile:'Agent',active:true},{name:'Paloma',email:'paloma@youappi.example',profile:'Agent',active:false}];
-let RULES=[{id:1,agent:'Priscila',when:'Static resize',active:true,def:false},{id:2,agent:'Ayi',when:'CTV video',active:true,def:false},{id:3,agent:'Mayra',when:'Any',active:true,def:true},{id:4,agent:'Paloma',when:'Animated video',active:false,def:false}],ruleId=5;
+let TEAMS=[{id:1,name:'Static & Copy',desc:'Resizes, carousels and copy changes',members:['Priscila','Mayra']},{id:2,name:'Video & Motion',desc:'Animated and CTV videos',members:['Ayi','Paloma']}],teamId=3;
+let RULES=[{id:1,agent:'Priscila',team:null,when:'Static resize',active:true,def:false},{id:2,agent:'Ayi',team:null,when:'CTV video',active:true,def:false},{id:3,agent:'Mayra',team:null,when:'Any',active:true,def:true},{id:4,agent:'',team:2,when:'Animated video',active:true,def:false}],ruleId=5;
+const teamById=id=>TEAMS.find(x=>x.id===id);
+const teamName=id=>{const x=teamById(id);return x?x.name:''};
+const teamsOf=n=>TEAMS.filter(x=>x.members.includes(n));
+const loadOf=n=>T.filter(t=>t.who===n&&t.status!=='Closed').length;
+T.forEach(t=>{if(t.team===undefined)t.team=(teamsOf(t.who)[0]||{}).id||null});
 const CFG={rulesOn:true,mode:'gmail',support:'creatives@youappi.com',fwd:'',replyFrom:'creatives@youappi.com',sig:'Best,\nYouAppi Creative Team',autoClose:false,closeDays:5};
-const SET_TABS=[['agents','Agents'],['rules','Assignment rules'],['email','Email'],['auto','Automation']];
+const SET_TABS=[['agents','Agents'],['teams','Teams'],['rules','Assignment rules'],['email','Email'],['auto','Automation']];
 let agTab='active',agQ='';
 const TRASH='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>';
 function syncTeam(){TEAM.length=0;AGENTS.filter(a=>a.active).forEach(a=>TEAM.push(a.name));const u=$('#user');if(!u)return;const cur=u.value;u.innerHTML=TEAM.map(n=>`<option>${esc(n)}</option>`).join('');u.value=TEAM.includes(cur)?cur:(TEAM[0]||'');$('#uav').textContent=ini(u.value)}
 const agentOk=n=>AGENTS.some(a=>a.name===n&&a.active);
+function ruleOk(r){if(!r.active)return false;if(r.team){const tm=teamById(r.team);return !!tm&&tm.members.some(agentOk)}return agentOk(r.agent)}
+function rulePick(r){if(r.team){const tm=teamById(r.team);return tm.members.filter(agentOk).sort((a,b)=>loadOf(a)-loadOf(b))[0]||''}return r.agent}
 function autoAssign(t){
   if(!CFG.rulesOn){t.who='';return''}
-  const r=RULES.find(r=>r.active&&!r.def&&agentOk(r.agent)&&(r.when==='Any'||r.when===t.type))||RULES.find(r=>r.active&&r.def&&agentOk(r.agent));
-  t.who=r?r.agent:'';return t.who;
+  const r=RULES.find(r=>!r.def&&ruleOk(r)&&(r.when==='Any'||r.when===t.type))||RULES.find(r=>r.def&&ruleOk(r));
+  t.who=r?rulePick(r):'';
+  if(r&&r.team)t.team=r.team;else if(t.who)t.team=(teamsOf(t.who)[0]||{}).id||null;
+  return t.who;
 }
 function reassignFrom(name){let n=0;T.forEach(t=>{if(t.who===name&&t.status!=='Closed'){t.who='';autoAssign(t);n++}});return n}
-function openModal(h){$('#mbox').innerHTML=h;$('#modal').classList.add('open')}
+function openModal(h,wide){$('#mbox').innerHTML=h;$('#mbox').classList.toggle('wide',!!wide);$('#modal').classList.add('open')}
 function closeModal(){$('#modal').classList.remove('open')}
 $('#modal').addEventListener('mousedown',e=>{if(e.target.id==='modal')closeModal()});
 
 function agentsHtml(){
   const act=AGENTS.filter(a=>a.active).length;
   const list=AGENTS.filter(a=>agTab==='all'||a.active).filter(a=>!agQ||(a.name+' '+a.email).toLowerCase().includes(agQ.toLowerCase()));
-  return `<div class="shead"><div><div class="crumb">User Management <i>/</i> <b>Agents</b></div><p class="sdesc">Agents are the people who answer requests. Add or remove them here: they appear as ticket owners, in @mentions and in the assignment rules.</p></div>
+  return `<div class="shead"><div><div class="crumb">User Management <i>/</i> <b>Agents</b></div><p class="sdesc">Agents are the people who answer requests. Add or remove them here and say which team each one belongs to: they appear as ticket owners, in @mentions and in the assignment rules. Click a name to edit it.</p></div>
    <div class="sact"><input class="in" id="agq" placeholder="Search" value="${esc(agQ)}" autocomplete="off"><button class="btn pri" id="newag">+ New Agent</button></div></div>
    <div class="subtabs"><button class="stab2 ${agTab==='active'?'on':''}" data-a="active">Active agents (${act})</button><button class="stab2 ${agTab==='all'?'on':''}" data-a="all">All agents (${AGENTS.length})</button></div>
-   <div class="tbl"><div class="tr th"><span>Name</span><span>Email</span><span>Profile</span><span>State</span><span></span></div>`+
-   (list.length?list.map(a=>`<div class="tr"><span class="nm2">${av(a.name)}<b>${esc(a.name)}</b>${a.primary?'<em class="prim">Primary</em>':''}</span><span class="mut">${esc(a.email)}</span><span>${esc(a.profile)}</span><span><button class="sw ${a.active?'on':''}" role="switch" aria-checked="${a.active}" data-tg="${esc(a.name)}" ${a.primary?'disabled':''} aria-label="Active"><i></i></button></span><span><button class="ibtn" data-del="${esc(a.name)}" ${a.primary?'disabled':''} title="${a.primary?'The primary agent cannot be deleted':'Delete agent'}" aria-label="Delete agent">${TRASH}</button></span></div>`).join(''):'<div class="empty">No agents found.</div>')+'</div>';
+   <div class="tbl ag"><div class="tr th"><span>Name</span><span>Email</span><span>Profile</span><span>Teams</span><span>State</span><span></span></div>`+
+   (list.length?list.map(a=>`<div class="tr"><span class="nm2 edl" data-ed="${esc(a.name)}" title="Edit agent">${av(a.name)}<b>${esc(a.name)}</b>${a.primary?'<em class="prim">Primary</em>':''}</span><span class="mut">${esc(a.email)}</span><span>${esc(a.profile)}</span><span class="mem">${teamsOf(a.name).map(x=>`<span class="tchip">${esc(x.name)}</span>`).join('')||'<span class="mut">No team</span>'}</span><span><button class="sw ${a.active?'on':''}" role="switch" aria-checked="${a.active}" data-tg="${esc(a.name)}" ${a.primary?'disabled':''} aria-label="Active"><i></i></button></span><span><button class="ibtn" data-del="${esc(a.name)}" ${a.primary?'disabled':''} title="${a.primary?'The primary agent cannot be deleted':'Delete agent'}" aria-label="Delete agent">${TRASH}</button></span></div>`).join(''):'<div class="empty">No agents found.</div>')+'</div>';
+}
+function teamsHtml(){
+  return `<div class="shead"><div><div class="crumb">User Management <i>/</i> <b>Teams</b></div><p class="sdesc">Teams group the agents who work on the same kind of requests. A team can be the target of an assignment rule, and every ticket shows the team it belongs to. Click a team to edit its members.</p></div><div class="sact"><button class="btn pri" id="newtm">+ New Team</button></div></div>
+  <div class="tbl rules tm"><div class="tr th"><span>Team</span><span>Members</span><span>Open tickets</span></div>`+
+  (TEAMS.length?TEAMS.map(tm=>`<div class="tr" data-tm="${tm.id}"><span class="rn"><b>${esc(tm.name)}</b><small>${esc(tm.desc||'No description')}</small></span><span class="mem">${tm.members.map(n=>`<span class="tchip">${esc(n)}</span>`).join('')||'<span class="mut">No members</span>'}</span><span>${T.filter(t=>t.team===tm.id&&t.status!=='Closed').length}</span></div>`).join(''):'<div class="empty">No teams yet. Create the first one.</div>')+'</div>';
 }
 function rulesHtml(){
   return `<div class="shead"><div class="rt"><h2>Direct Assignment Rules</h2><button class="sw ${CFG.rulesOn?'on':''}" id="rulesSw" role="switch" aria-checked="${CFG.rulesOn}" aria-label="Automatic assignment"><i></i></button></div><div class="sact"><button class="btn pri" id="newrule">New Direct Assignment</button></div></div>
   <p class="sdesc">${CFG.rulesOn?'New tickets are assigned automatically: the first active rule that matches wins, otherwise the default assignment applies. The owner can always be changed by hand.':'Automatic assignment is off: new tickets arrive without an owner and someone has to take them.'}</p>
-  <div class="tbl rules ${CFG.rulesOn?'':'off'}">`+RULES.map(r=>`<div class="tr rr" data-r="${r.id}"><span class="rn"><b>Assign to ${esc(r.agent)}</b><small>${r.def?'Default assignment':(r.when==='Any'?'Any request':'When request type is '+esc(r.when))}</small></span><span class="st ${r.active?'act':'ina'}"><i></i>${r.active?'Active':'Inactive'}</span></div>`).join('')+'</div>';
+  <div class="tbl rules ${CFG.rulesOn?'':'off'}">`+RULES.map(r=>`<div class="tr rr" data-r="${r.id}"><span class="rn"><b>Assign to ${r.team?'team '+(teamById(r.team)?esc(teamName(r.team)):'(deleted)'):esc(r.agent)}</b><small>${r.def?'Default assignment':(r.when==='Any'?'Any request':'When request type is '+esc(r.when))}${r.team?' · goes to the least busy active member':''}</small></span><span class="st ${r.active?'act':'ina'}"><i></i>${r.active?'Active':'Inactive'}</span></div>`).join('')+'</div>';
 }
 function emailHtml(){
   return `<div class="shead"><div><h2>Email</h2><p class="sdesc">How requests reach the platform and how replies go out. Nothing is connected in this prototype: these are the settings to fill in when it goes live.</p></div></div>
@@ -1017,21 +1052,45 @@ function autoHtml(){
 }
 function settingsHtml(){
   const tabs=SET_TABS.map(([k,l])=>`<button class="stab ${cfg===k?'on':''}" data-s="${k}">${l}</button>`).join('');
-  const body={agents:agentsHtml,rules:rulesHtml,email:emailHtml,auto:autoHtml}[cfg]();
+  const body={agents:agentsHtml,teams:teamsHtml,rules:rulesHtml,email:emailHtml,auto:autoHtml}[cfg]();
   return `<div class="set"><div class="sethd"><button class="lnkbtn" id="sback">← Back to inbox</button><h1>Settings</h1></div><div class="stabs">${tabs}</div><div class="scard glass">${body}</div></div>`;
 }
 function renderSettings(){$('#panel').innerHTML=settingsHtml();bindSettings()}
-function agentModal(){
-  openModal(`<h3>New Agent</h3><div class="fr"><label>Name</label><input class="in" id="mName" placeholder="e.g. Paloma" autocomplete="off"><small>Shown on tickets, in @mentions and as owner. The first name is enough.</small></div>
-  <div class="fr"><label>Email</label><input class="in" id="mEmail" type="email" placeholder="name@youappi.com" autocomplete="off"></div>
-  <div class="fr"><label>Profile</label><select id="mProf"><option>Agent</option><option>Light Agent</option><option>Administrator</option></select></div>
-  <div class="merr" id="merr"></div><div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Add agent</button></div>`);
-  $('#mName').focus();$('#mCancel').onclick=closeModal;
+function teamChecks(sel){return TEAMS.length?`<div class="fr"><label>Teams</label><div class="mlist">${TEAMS.map(tm=>`<label class="mrow"><input type="checkbox" class="tchk" value="${tm.id}" ${sel.includes(tm.id)?'checked':''}><span>${esc(tm.name)}</span></label>`).join('')}</div><small>An agent can be in more than one team.</small></div>`:''}
+function setAgentTeams(name){const ids=[...document.querySelectorAll('.tchk:checked')].map(x=>+x.value);TEAMS.forEach(tm=>{tm.members=tm.members.filter(n=>n!==name);if(ids.includes(tm.id))tm.members.push(name)})}
+function agentModal(a){
+  const isNew=!a,x=a||{name:'',email:'',profile:'Agent'};
+  openModal(`<h3>${isNew?'New Agent':'Edit agent'}</h3><div class="fr"><label>Name</label><input class="in" id="mName" value="${esc(x.name)}" placeholder="e.g. Paloma" autocomplete="off" ${isNew?'':'disabled'}><small>Shown on tickets, in @mentions and as owner. The first name is enough.</small></div>
+  <div class="fr"><label>Email</label><input class="in" id="mEmail" type="email" value="${esc(x.email)}" placeholder="name@youappi.com" autocomplete="off"></div>
+  <div class="fr"><label>Profile</label><select id="mProf" ${x.primary?'disabled':''}>${['Agent','Light Agent','Administrator'].map(p=>`<option ${p===x.profile?'selected':''}>${p}</option>`).join('')}</select></div>
+  ${teamChecks(a?teamsOf(a.name).map(t=>t.id):[])}
+  <div class="merr" id="merr"></div><div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">${isNew?'Add agent':'Save'}</button></div>`);
+  if(isNew)$('#mName').focus();$('#mCancel').onclick=closeModal;
   $('#mSave').onclick=()=>{const n=$('#mName').value.trim(),e=$('#mEmail').value.trim(),er=$('#merr');
     if(!n){er.textContent='Please add a name.';return}
-    if(AGENTS.some(a=>a.name.toLowerCase()===n.toLowerCase())){er.textContent='There is already an agent with that name.';return}
+    if(isNew&&AGENTS.some(q=>q.name.toLowerCase()===n.toLowerCase())){er.textContent='There is already an agent with that name.';return}
     if(!/^\S+@\S+\.\S+$/.test(e)){er.textContent='Please add a valid email.';return}
-    AGENTS.push({name:n,email:e,profile:$('#mProf').value,active:true});syncTeam();closeModal();toast(`${n} was added to the team`);renderViews();renderSettings()};
+    if(isNew){AGENTS.push({name:n,email:e,profile:$('#mProf').value,active:true});syncTeam();setAgentTeams(n);toast(`${n} was added to the team`)}
+    else{a.email=e;if(!a.primary)a.profile=$('#mProf').value;setAgentTeams(a.name);toast(`${a.name} was updated`)}
+    closeModal();renderViews();renderSettings()};
+}
+function teamModal(tm){
+  const isNew=!tm,x=tm||{name:'',desc:'',members:[]};
+  const ml=AGENTS.map(a=>`<label class="mrow"><input type="checkbox" class="mchk" value="${esc(a.name)}" ${x.members.includes(a.name)?'checked':''}><span>${esc(a.name)}${a.active?'':' <small>(inactive)</small>'}</span></label>`).join('');
+  openModal(`<h3>${isNew?'New Team':'Edit team'}</h3><div class="fr"><label>Name</label><input class="in" id="tN" value="${esc(x.name)}" placeholder="e.g. Video & Motion" autocomplete="off"></div>
+   <div class="fr"><label>Description</label><input class="in" id="tD" value="${esc(x.desc)}" placeholder="What this team handles" autocomplete="off"></div>
+   <div class="fr"><label>Members</label><div class="mlist">${ml}</div><small>An agent can be in more than one team.</small></div>
+   <div class="merr" id="merr"></div><div class="macts">${isNew?'':'<button class="btn danger left" id="tDel">Delete</button>'}<button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">${isNew?'Create team':'Save'}</button></div>`);
+  if(isNew)$('#tN').focus();$('#mCancel').onclick=closeModal;
+  $('#mSave').onclick=()=>{const n=$('#tN').value.trim();if(!n){$('#merr').textContent='Please add a team name.';return}
+    if(TEAMS.some(q=>q!==tm&&q.name.toLowerCase()===n.toLowerCase())){$('#merr').textContent='There is already a team with that name.';return}
+    const o={name:n,desc:$('#tD').value.trim(),members:[...document.querySelectorAll('.mchk:checked')].map(c=>c.value)};
+    if(isNew)TEAMS.push({id:teamId++,...o});else Object.assign(tm,o);
+    closeModal();toast(isNew?'Team created':'Team saved');renderSettings()};
+  const d=$('#tDel');if(d)d.onclick=()=>{const nr=RULES.filter(q=>q.team===tm.id).length,nt=T.filter(q=>q.team===tm.id).length;
+    openModal(`<h3>Delete ${esc(tm.name)}?</h3><p class="mp">${nr?`${nr} assignment rule${nr>1?'s':''} that send tickets to this team will be deleted. `:''}${nt?`${nt} ticket${nt>1?'s':''} will have no team. `:''}The agents are not deleted. This cannot be undone.</p><div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn danger" id="mDel">Delete team</button></div>`);
+    $('#mCancel').onclick=closeModal;
+    $('#mDel').onclick=()=>{TEAMS.splice(TEAMS.indexOf(tm),1);RULES=RULES.filter(q=>q.team!==tm.id);T.forEach(q=>{if(q.team===tm.id)q.team=null});closeModal();toast('Team deleted');renderViews();renderSettings()}};
 }
 function deleteModal(a){
   const n=T.filter(t=>t.who===a.name&&t.status!=='Closed').length;
@@ -1039,23 +1098,25 @@ function deleteModal(a){
   <div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn danger" id="mDel">Delete agent</button></div>`);
   $('#mCancel').onclick=closeModal;
   $('#mDel').onclick=()=>{if(a.active&&AGENTS.filter(x=>x.active).length<2){closeModal();toast('At least one agent has to stay active');return}
-    AGENTS.splice(AGENTS.indexOf(a),1);RULES=RULES.filter(r=>r.agent!==a.name);syncTeam();const m=reassignFrom(a.name);closeModal();
+    AGENTS.splice(AGENTS.indexOf(a),1);TEAMS.forEach(tm=>tm.members=tm.members.filter(n=>n!==a.name));RULES=RULES.filter(r=>r.agent!==a.name);syncTeam();const m=reassignFrom(a.name);closeModal();
     toast(`${a.name} was deleted${m?` · ${m} ticket${m>1?'s':''} reassigned`:''}`);renderViews();renderSettings()};
 }
 function ruleModal(r){
-  const isNew=!r,x=r||{agent:TEAM[0]||'',when:'Any',active:true,def:false};
-  const ag=AGENTS.filter(a=>a.active||a.name===x.agent).map(a=>`<option ${a.name===x.agent?'selected':''}>${esc(a.name)}</option>`).join('');
+  const isNew=!r,x=r||{agent:TEAM[0]||'',team:null,when:'Any',active:true,def:false};
+  const cur=x.team?'t:'+x.team:'a:'+x.agent;
+  const ag=AGENTS.filter(a=>a.active||a.name===x.agent).map(a=>`<option value="a:${esc(a.name)}" ${'a:'+a.name===cur?'selected':''}>${esc(a.name)}</option>`).join('');
+  const tg=TEAMS.map(tm=>`<option value="t:${tm.id}" ${'t:'+tm.id===cur?'selected':''}>${esc(tm.name)}</option>`).join('');
   const wh=['Any',...TYPES].map(t=>`<option ${t===x.when?'selected':''}>${esc(t)}</option>`).join('');
   openModal(`<h3>${isNew?'New Direct Assignment':'Edit rule'}</h3>
-   <div class="fr"><label>Assign to</label><select id="rAg">${ag}</select></div>
+   <div class="fr"><label>Assign to</label><select id="rAg"><optgroup label="Agents">${ag}</optgroup>${tg?`<optgroup label="Teams (least busy member)">${tg}</optgroup>`:''}</select></div>
    <div class="fr"><label>When the request type is</label><select id="rWh" ${x.def?'disabled':''}>${wh}</select></div>
    <label class="chk"><input type="checkbox" id="rDef" ${x.def?'checked':''}><span>Default assignment<small>Used when no other rule matches. Only one rule can be the default.</small></span></label>
    <label class="chk"><input type="checkbox" id="rAct" ${x.active?'checked':''}><span>Active</span></label>
    <div class="merr" id="merr"></div><div class="macts">${isNew?'':'<button class="btn danger left" id="rDelB">Delete</button>'}<button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">${isNew?'Create rule':'Save'}</button></div>`);
   $('#mCancel').onclick=closeModal;
   $('#rDef').onchange=()=>{$('#rWh').disabled=$('#rDef').checked;if($('#rDef').checked)$('#rWh').value='Any'};
-  $('#mSave').onclick=()=>{const o={agent:$('#rAg').value,when:$('#rWh').value,def:$('#rDef').checked,active:$('#rAct').checked};
-    if(!o.agent){$('#merr').textContent='Pick an agent.';return}
+  $('#mSave').onclick=()=>{const v=$('#rAg').value||'';const o={agent:v.startsWith('a:')?v.slice(2):'',team:v.startsWith('t:')?+v.slice(2):null,when:$('#rWh').value,def:$('#rDef').checked,active:$('#rAct').checked};
+    if(!o.agent&&!o.team){$('#merr').textContent='Pick an agent or a team.';return}
     if(o.def){o.when='Any';RULES.forEach(q=>q.def=false)}
     if(isNew)RULES.push({id:ruleId++,...o});else Object.assign(r,o);
     closeModal();toast(isNew?'Rule created':'Rule saved');renderSettings()};
@@ -1066,7 +1127,8 @@ function bindSettings(){
   $('#sback').onclick=()=>go(hv(view));
   p.querySelectorAll('.stab').forEach(b=>b.onclick=()=>go('settings-'+b.dataset.s));
   if(cfg==='agents'){
-    $('#newag').onclick=agentModal;
+    $('#newag').onclick=()=>agentModal(null);
+    p.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>agentModal(AGENTS.find(x=>x.name===b.dataset.ed)));
     p.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{agTab=b.dataset.a;renderSettings()});
     $('#agq').oninput=e=>{agQ=e.target.value;renderSettings();const i=$('#agq');i.focus();i.setSelectionRange(agQ.length,agQ.length)};
     p.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>{const a=AGENTS.find(x=>x.name===b.dataset.tg);
@@ -1074,6 +1136,10 @@ function bindSettings(){
       a.active=!a.active;syncTeam();const n=a.active?0:reassignFrom(a.name);
       toast(a.active?`${a.name} is active again`:`${a.name} was deactivated${n?` · ${n} open ticket${n>1?'s':''} reassigned`:''}`);renderViews();renderSettings()});
     p.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>deleteModal(AGENTS.find(x=>x.name===b.dataset.del)));
+  }
+  if(cfg==='teams'){
+    $('#newtm').onclick=()=>teamModal(null);
+    p.querySelectorAll('[data-tm]').forEach(el=>el.onclick=()=>teamModal(TEAMS.find(x=>x.id==el.dataset.tm)));
   }
   if(cfg==='rules'){
     $('#rulesSw').onclick=()=>{CFG.rulesOn=!CFG.rulesOn;toast(CFG.rulesOn?'Automatic assignment is on':'Automatic assignment is off');renderSettings()};
@@ -1116,7 +1182,7 @@ function renderDrawer(){
   d.innerHTML=`<div class="dtop"><span class="id">#${t.id}</span><button class="ab" id="dclose" title="Close preview" aria-label="Close preview"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
    <h2 class="dt2">${esc(t.title)}</h2>
    <div class="dchips"><span class="tag ${sCls[t.status]}">${t.status}</span><span class="ptag p-${t.prio}">${t.prio} priority</span></div>
-   <div class="dgrid"><div><label>Assignee</label><b>${t.who?esc(t.who):'Unassigned'}</b></div><div><label>Requester</label><b>${esc(t.from)}</b></div><div><label>Request type</label><b>${esc(t.type)}</b></div><div><label>Received</label><b>${fd(t.recv)}</b></div><div><label>Due</label><b>${fd(t.due)}</b></div></div>
+   <div class="dgrid"><div><label>Assignee</label><b>${t.who?esc(t.who):'Unassigned'}</b></div><div><label>Requester</label><b>${esc(t.from)}${t.email?`<br><span class="mut" style="font-weight:400;font-size:12px">${esc(t.email)}</span>`:''}</b></div><div><label>Team</label><b>${teamName(t.team)?esc(teamName(t.team)):'No team'}</b></div><div><label>Request type</label><b>${esc(t.type)}</b></div><div><label>Received</label><b>${fd(t.recv)}</b></div><div><label>Due</label><b>${fd(t.due)}</b></div></div>
    <div class="dsec">Conversation <span>${real.length}</span></div><div class="dmsgs">${msgs}</div>
    <div class="dfoot"><span class="dnote">Previewing does not mark it as read.</span><button class="btn pri" id="dopen">Open ticket</button></div>`;
   d.classList.add('open');
@@ -1124,14 +1190,29 @@ function renderDrawer(){
 }
 function editModal(t){
   const ag=['',...TEAM,...(t.who&&!TEAM.includes(t.who)?[t.who]:[])].map(u=>`<option value="${esc(u)}" ${u===(t.who||'')?'selected':''}>${u||'Unassigned'}</option>`).join('');
+  const tg=['<option value="">No team</option>',...TEAMS.map(tm=>`<option value="${tm.id}" ${t.team===tm.id?'selected':''}>${esc(tm.name)}</option>`)].join('');
   const o=(arr,v)=>arr.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
-  openModal(`<h3>Edit #${t.id}</h3><div class="fr"><label>Subject</label><input class="in" id="eT" value="${esc(t.title)}" autocomplete="off"></div>
+  const m0=t.msgs.find(m=>m.k==='in');
+  openModal(`<h3>Edit #${t.id}</h3>
+   <div class="fr"><label>Subject</label><input class="in" id="eT" value="${esc(t.title)}" autocomplete="off"></div>
+   <div class="two"><div class="fr"><label>Requester</label><input class="in" id="eF" value="${esc(t.from)}" autocomplete="off"></div><div class="fr"><label>Requester email</label><input class="in" id="eE" type="email" value="${esc(t.email||'')}" placeholder="name@company.com" autocomplete="off"></div></div>
    <div class="two"><div class="fr"><label>Status</label><select id="eS">${o(STATUS,t.status)}</select></div><div class="fr"><label>Priority</label><select id="eP">${o(PRIO,t.prio)}</select></div></div>
-   <div class="two"><div class="fr"><label>Assignee</label><select id="eA">${ag}</select></div><div class="fr"><label>Request type</label><select id="eY">${o(TYPES,t.type)}</select></div></div>
-   <div class="merr" id="merr"></div><div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save changes</button></div>`);
+   <div class="two"><div class="fr"><label>Assignee</label><select id="eA">${ag}</select></div><div class="fr"><label>Team</label><select id="eG">${tg}</select></div></div>
+   <div class="two"><div class="fr"><label>Request type</label><select id="eY">${o(TYPES,t.type)}</select></div><div class="fr"><label>Due date</label><input class="in" id="eD" type="date" value="${esc((t.due||'').slice(0,10))}"></div></div>
+   <div class="fr"><label>Received</label><input class="in" id="eR" type="datetime-local" value="${esc((t.recv||'').slice(0,16))}"></div>
+   ${m0?`<div class="fr"><label>Request text (first email)</label><textarea class="in" id="eX" rows="4">${esc(plain(m0))}</textarea></div>`:''}
+   <div class="merr" id="merr"></div><div class="macts"><button class="btn" id="mCancel">Cancel</button><button class="btn pri" id="mSave">Save changes</button></div>`,true);
   $('#mCancel').onclick=closeModal;
-  $('#mSave').onclick=()=>{const n=$('#eT').value.trim();if(!n){$('#merr').textContent='The subject cannot be empty.';return}
-    t.title=n;t.status=$('#eS').value;t.prio=$('#eP').value;t.who=$('#eA').value;t.type=$('#eY').value;closeModal();toast(`#${t.id} updated`);render()};
+  $('#mSave').onclick=()=>{const n=$('#eT').value.trim(),f=$('#eF').value.trim(),em=$('#eE').value.trim(),er=$('#merr');
+    if(!n){er.textContent='The subject cannot be empty.';return}
+    if(!f){er.textContent='Please add the requester name.';return}
+    if(em&&!/^\S+@\S+\.\S+$/.test(em)){er.textContent='That email does not look right.';return}
+    if(!$('#eD').value||!$('#eR').value){er.textContent='Please fill in the received and due dates.';return}
+    const old=t.from;
+    if(f!==old)t.msgs.forEach(m=>{if(m.k==='in'&&m.who===old)m.who=f});
+    t.title=n;t.from=f;t.email=em;t.status=$('#eS').value;t.prio=$('#eP').value;t.who=$('#eA').value;t.team=+$('#eG').value||null;t.type=$('#eY').value;t.due=$('#eD').value;t.recv=$('#eR').value;
+    const x=$('#eX');if(x&&m0){const v=x.value.trim();if(v!==plain(m0)){delete m0.html;m0.text=v}m0.at=t.recv}
+    closeModal();toast(`#${t.id} updated`);render()};
 }
 const NEWREQ=[['Banner set for Black Friday','Static resize','Carolina V.'],['Teaser video for the new app','Animated video','Diego S.'],['CTV spot, 30 seconds','CTV video','Camila P.'],['Update the copy on the carousel','Copy change','Tomás R.'],['New carousel for January promos','Carousel','Lucía M.']];let nrq=0;
 $('#simTicket').onclick=()=>{const [title,type,from]=NEWREQ[nrq++%NEWREQ.length];const id=Math.max(...T.map(x=>x.id))+1;
