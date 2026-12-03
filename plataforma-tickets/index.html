@@ -638,6 +638,13 @@ body.dr .t>span:nth-child(5){display:none}
 html[data-theme=light] .tchip{background:rgba(110,80,220,.1);border-color:rgba(110,80,220,.2)}
 html[data-theme=light] .mlist{border-color:rgba(110,80,220,.2)}
 html[data-theme=light] .mrow:hover{background:rgba(110,80,220,.07)}
+
+/* unread = clearly bolder, read = lighter */
+.t.unread .ti{font-weight:800;color:var(--ink)}
+.t.unread .sub,.t.unread .sub .snip{font-weight:650;color:var(--ink)}
+.t.unread>span:first-child{font-weight:800}
+.t:not(.unread) .ti{font-weight:500}
+.t:not(.unread) .sub{font-weight:400}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('yaTheme')||'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 </head>
